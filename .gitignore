@@ -1,4 +1,10 @@
 __pycache__/
 *.pyc
-*_rascunho.txt
 .env
+
+# Imagens de pacientes e laudos gerados ficam só no computador
+exames/*
+!exames/LEIAME.md
+laudos/*
+!laudos/LEIAME.md
+*_rascunho.txt

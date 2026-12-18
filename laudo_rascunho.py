@@ -5,7 +5,7 @@ Uso:
     python laudo_rascunho.py panoramica.jpg --nome "Maria Silva" --nascimento 12/03/1980 \
         --indicacao "Dr. Fulano" --data 18/12/2026 --pedido "Panorâmica" --obs "dor no 36"
 
-As regras, a estrutura e o catálogo de frases ficam em instrucoes/panoramica_santos.md.
+As regras, a estrutura e o catálogo de frases ficam em instrucoes/panoramica/padrao_santos.md.
 Edite esse arquivo para mudar o padrão; não é preciso mexer neste código.
 
 Credencial (escolha uma, nunca coloque a chave dentro deste arquivo):
@@ -27,7 +27,9 @@ MODELO = "claude-opus-5-5"
 LIMITE_IMAGEM_MB = 5  # limite da API por imagem
 TIPOS_ACEITOS = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 
-ARQUIVO_INSTRUCOES = Path(__file__).parent / "instrucoes" / "panoramica_santos.md"
+PASTA_PROJETO = Path(__file__).parent
+ARQUIVO_INSTRUCOES = PASTA_PROJETO / "instrucoes" / "panoramica" / "padrao_santos.md"
+PASTA_LAUDOS = PASTA_PROJETO / "laudos"
 
 
 def carregar_imagem(caminho: Path) -> dict:
@@ -100,10 +102,10 @@ def main() -> None:
     parser.add_argument("--data", default="", help="data do atendimento")
     parser.add_argument("--pedido", default="", help="pedido do exame")
     parser.add_argument("--obs", default="", help="informações clínicas opcionais")
-    parser.add_argument("--saida", type=Path, help="arquivo .txt de saída (padrão: <imagem>_rascunho.txt)")
+    parser.add_argument("--saida", type=Path, help="arquivo .txt de saída (padrão: laudos/<imagem>_rascunho.txt)")
     args = parser.parse_args()
 
-    saida = args.saida or args.imagens[0].with_name(args.imagens[0].stem + "_rascunho.txt")
+    saida = args.saida or PASTA_LAUDOS / (args.imagens[0].stem + "_rascunho.txt")
     print("Gerando rascunho, aguarde...", file=sys.stderr)
 
     try:
@@ -134,6 +136,7 @@ def main() -> None:
         sys.exit("Sem conexão com a API. Verifique a internet.")
 
     print(texto)
+    saida.parent.mkdir(parents=True, exist_ok=True)
     saida.write_text(texto + "\n", encoding="utf-8")
     print(f"\nRascunho salvo em: {saida}", file=sys.stderr)
 
