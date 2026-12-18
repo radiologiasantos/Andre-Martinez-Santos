@@ -1,3 +1,13 @@
+<# : -- parte .bat (o Windows le so ate o "exit /b"; o resto e PowerShell) --
+@echo off
+REM Duplo clique para rodar 10 min. Para 20 min: diagnostico_tcfc.bat 20
+set "MIN=%~1"
+if "%MIN%"=="" set "MIN=10"
+set "ARQ=%~f0"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create([IO.File]::ReadAllText($env:ARQ))) -Minutos %MIN%"
+pause
+exit /b
+#>
 # Diagnostico de desempenho do PC durante o uso da tomografia (TCFC)
 # Roda em Windows PowerShell 5.1+. Nao precisa de administrador.
 # Uso: execute RODAR_DIAGNOSTICO.bat, abra a tomografia e trabalhe normalmente
