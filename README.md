@@ -2,7 +2,9 @@
 
 ## Rascunho de laudo com a API do Claude
 
-`laudo_rascunho.py` envia a imagem de um exame para a API do Claude e salva um **rascunho** de laudo em `.txt`. O rascunho sempre precisa ser revisado pelo radiologista.
+`laudo_rascunho.py` envia a imagem de uma panorâmica para a API do Claude e salva um **rascunho** de laudo no padrão Santos em `.txt`. O rascunho sempre precisa ser revisado pelo radiologista: os itens duvidosos vêm marcados com `[CONFIRMAR]`.
+
+As regras, a estrutura do laudo e o catálogo de frases ficam em [`instrucoes/panoramica_santos.md`](instrucoes/panoramica_santos.md). Para mudar uma frase ou acrescentar outra, edite esse arquivo; não é preciso mexer no código.
 
 ### Instalar
 
@@ -28,8 +30,10 @@ export ANTHROPIC_API_KEY="sk-ant-..."
 
 ```bash
 python laudo_rascunho.py panoramica.jpg
-python laudo_rascunho.py panoramica.jpg --obs "paciente 45 anos, dor no 36"
-python laudo_rascunho.py folha1.jpg folha2.jpg --saida laudo.txt
+python laudo_rascunho.py panoramica.jpg --nome "Maria Silva" --nascimento 12/03/1980 --indicacao "Dr. Fulano" --data 18/12/2026 --pedido "Panorâmica" --obs "dor no 36"
+python laudo_rascunho.py panoramica.jpg --saida laudo.txt
 ```
+
+Os campos do cabeçalho que não forem informados saem como `[preencher]`.
 
 Imagens aceitas: JPG, PNG, WEBP ou GIF, até 5 MB cada.

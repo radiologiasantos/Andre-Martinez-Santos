@@ -1,9 +1,12 @@
-"""Gera um RASCUNHO de laudo a partir da imagem de um exame, usando a API do Claude.
+"""Gera um RASCUNHO de laudo de panorâmica no padrão Santos, usando a API do Claude.
 
 Uso:
     python laudo_rascunho.py panoramica.jpg
-    python laudo_rascunho.py panoramica.jpg --obs "paciente 45 anos, queixa no 36"
-    python laudo_rascunho.py folha1.jpg folha2.jpg --saida laudo.txt
+    python laudo_rascunho.py panoramica.jpg --nome "Maria Silva" --nascimento 12/03/1980 \
+        --indicacao "Dr. Fulano" --data 18/12/2026 --pedido "Panorâmica" --obs "dor no 36"
+
+As regras, a estrutura e o catálogo de frases ficam em instrucoes/panoramica_santos.md.
+Edite esse arquivo para mudar o padrão; não é preciso mexer neste código.
 
 Credencial (escolha uma, nunca coloque a chave dentro deste arquivo):
     - ant auth login                       (login pelo navegador, sem chave)
@@ -24,16 +27,7 @@ MODELO = "claude-opus-5-5"
 LIMITE_IMAGEM_MB = 5  # limite da API por imagem
 TIPOS_ACEITOS = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 
-INSTRUCOES = """Você auxilia um radiologista odontológico a redigir laudos em português do Brasil.
-
-Regras:
-- Escreva um RASCUNHO de laudo, em linguagem técnica e objetiva, no padrão de laudos de radiologia odontológica.
-- Descreva somente achados visíveis na imagem. Não invente achados nem medidas.
-- Quando um achado for duvidoso ou a imagem não permitir avaliação, diga isso claramente (ex.: "a critério clínico", "sugere-se correlação clínica").
-- Use a numeração dentária FDI (ex.: 36, 48).
-- Organize em: Descrição dos achados e Impressão diagnóstica.
-- Não inclua dados do paciente que não foram informados.
-"""
+ARQUIVO_INSTRUCOES = Path(__file__).parent / "instrucoes" / "panoramica_santos.md"
 
 
 def carregar_imagem(caminho: Path) -> dict:
@@ -55,9 +49,14 @@ def carregar_imagem(caminho: Path) -> dict:
     }
 
 
-def gerar_rascunho(imagens: list[Path], observacoes: str) -> str:
+def gerar_rascunho(imagens: list[Path], cabecalho: dict[str, str], observacoes: str) -> str:
+    if not ARQUIVO_INSTRUCOES.is_file():
+        sys.exit(f"Arquivo de instruções não encontrado: {ARQUIVO_INSTRUCOES}")
+    instrucoes = ARQUIVO_INSTRUCOES.read_text(encoding="utf-8")
+
     conteudo = [carregar_imagem(p) for p in imagens]
-    pedido = "Redija o rascunho do laudo para o(s) exame(s) acima."
+    linhas = [f"{campo}: {valor or '[preencher]'}" for campo, valor in cabecalho.items()]
+    pedido = "Redija o rascunho do laudo da panorâmica acima.\n\nCabeçalho:\n" + "\n".join(linhas)
     if observacoes:
         pedido += f"\n\nInformações clínicas: {observacoes}"
     conteudo.append({"type": "text", "text": pedido})
@@ -69,7 +68,8 @@ def gerar_rascunho(imagens: list[Path], observacoes: str) -> str:
     with client.beta.messages.stream(
         model=MODELO,
         max_tokens=16000,
-        system=INSTRUCOES,
+        # As instruções são iguais em todo exame: o cache barateia as chamadas seguidas.
+        system=[{"type": "text", "text": instrucoes, "cache_control": {"type": "ephemeral"}}],
         output_config={"effort": "high"},
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
@@ -92,8 +92,13 @@ def gerar_rascunho(imagens: list[Path], observacoes: str) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Gera rascunho de laudo com a API do Claude.")
-    parser.add_argument("imagens", nargs="+", type=Path, help="imagem(ns) do exame (JPG/PNG)")
+    parser = argparse.ArgumentParser(description="Gera rascunho de laudo de panorâmica (padrão Santos).")
+    parser.add_argument("imagens", nargs="+", type=Path, help="imagem(ns) da panorâmica (JPG/PNG)")
+    parser.add_argument("--nome", default="", help="nome do paciente")
+    parser.add_argument("--nascimento", default="", help="data de nascimento")
+    parser.add_argument("--indicacao", default="", help="profissional que indicou")
+    parser.add_argument("--data", default="", help="data do atendimento")
+    parser.add_argument("--pedido", default="", help="pedido do exame")
     parser.add_argument("--obs", default="", help="informações clínicas opcionais")
     parser.add_argument("--saida", type=Path, help="arquivo .txt de saída (padrão: <imagem>_rascunho.txt)")
     args = parser.parse_args()
@@ -102,7 +107,14 @@ def main() -> None:
     print("Gerando rascunho, aguarde...", file=sys.stderr)
 
     try:
-        texto = gerar_rascunho(args.imagens, args.obs)
+        cabecalho = {
+            "Nome": args.nome,
+            "Data de nascimento": args.nascimento,
+            "Indicação": args.indicacao,
+            "Data do atendimento": args.data,
+            "Pedido do exame": args.pedido,
+        }
+        texto = gerar_rascunho(args.imagens, cabecalho, args.obs)
     except TypeError as e:
         # O SDK levanta TypeError quando não encontra nenhuma credencial.
         if "authentication" not in str(e):
