@@ -125,19 +125,24 @@ function Get-ArquivosCandidatos {
     param([string]$Raiz, [datetime]$Limite, [string]$Filtro = '*', [bool]$ChecarExtensao = $true)
     $saida = New-Object System.Collections.Generic.List[System.IO.FileInfo]
     if (-not (Test-Path -LiteralPath $Raiz)) { return $saida }
-    if (Test-Protegido $Raiz $false) { return $saida }
+    # A raiz e uma pasta fixa do sistema (Temp, cache...). So o caminho ABAIXO dela e
+    # comparado com a lista de protecao, para que um usuario chamado "Laudos" nao
+    # bloqueie a limpeza do proprio Temp.
+    $Raiz = $Raiz.TrimEnd([char]'\', [char]'/')
+    $infoRaiz = New-Object System.IO.DirectoryInfo $Raiz
+    if ($infoRaiz.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $saida }
     $pilha = New-Object System.Collections.Generic.Stack[System.IO.DirectoryInfo]
-    $pilha.Push((New-Object System.IO.DirectoryInfo $Raiz))
+    $pilha.Push($infoRaiz)
     while ($pilha.Count -gt 0) {
         $dir = $pilha.Pop()
         try { $filhos = $dir.GetFileSystemInfos() } catch { continue }
         foreach ($f in $filhos) {
             if ($f.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
             if ($f -is [System.IO.DirectoryInfo]) {
-                if (-not (Test-Protegido $f.FullName $false)) { $pilha.Push($f) }
+                if (-not (Test-Protegido $f.FullName.Substring($Raiz.Length) $false)) { $pilha.Push($f) }
             }
             elseif ($f.LastWriteTime -lt $Limite -and $f.Name -like $Filtro) {
-                if (-not (Test-Protegido $f.FullName $ChecarExtensao)) { $saida.Add($f) }
+                if (-not (Test-Protegido $f.FullName.Substring($Raiz.Length) $ChecarExtensao)) { $saida.Add($f) }
             }
         }
     }
@@ -226,6 +231,9 @@ if ($Criticos.Count -gt 0) {
     Write-Log ("Programas de imagem/laudo abertos: {0}. As limpezas de Temp serao puladas por seguranca. Feche-os e rode de novo." -f $nomes) 'Yellow'
     $PularTemp = $true
 }
+if ($PularTemp) {
+    $Resumo.Add([pscustomobject]@{ Categoria = 'Temporarios (PULADO: programa de imagem/laudo aberto)'; Arquivos = 0; TamanhoMB = 0; ApagadosArquivos = 0; LiberadoMB = 0; EmUso = 0 })
+}
 
 # Perfis de usuario
 $Perfis = @(Get-ChildItem -Path (Join-Path $env:SystemDrive 'Users') -Directory -Force -ErrorAction SilentlyContinue |
@@ -307,7 +315,9 @@ try {
         Write-Log ("[Lixeira] {0} itens, {1}{2}" -f $qtdLixeira, (Format-Tamanho $tamLixeira), $dica) 'Cyan'
         $lib = 0
     }
-    $Resumo.Add([pscustomobject]@{ Categoria = 'Lixeira (usuario atual)'; Arquivos = $qtdLixeira; TamanhoMB = [math]::Round($tamLixeira / 1MB, 1); ApagadosArquivos = 0; LiberadoMB = [math]::Round($lib / 1MB, 1); EmUso = 0 })
+    # A Lixeira so entra no total "daria para liberar" se -EsvaziarLixeira foi pedido.
+    $tamConta = if ($EsvaziarLixeira) { $tamLixeira } else { 0 }
+    $Resumo.Add([pscustomobject]@{ Categoria = 'Lixeira (usuario atual, so com -EsvaziarLixeira)'; Arquivos = $qtdLixeira; TamanhoMB = [math]::Round($tamConta / 1MB, 1); ApagadosArquivos = 0; LiberadoMB = [math]::Round($lib / 1MB, 1); EmUso = 0 })
 } catch {
     Write-Log '[Lixeira] nao foi possivel ler a Lixeira.' 'Yellow'
 }
