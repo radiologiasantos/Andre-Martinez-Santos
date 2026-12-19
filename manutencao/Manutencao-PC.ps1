@@ -155,6 +155,9 @@ function Get-ArquivosCandidatos {
 
 # Resultado por categoria
 $Resumo = New-Object System.Collections.Generic.List[object]
+# Lista de cada arquivo que seria (ou foi) apagado, para conferencia antes do -Executar
+$ArquivoLista = Join-Path $PastaExec 'arquivos-a-apagar.csv'
+Set-Content -Path $ArquivoLista -Value 'Categoria;Arquivo;TamanhoKB;ModificadoEm' -Encoding UTF8
 
 function Invoke-Categoria {
     param(
@@ -170,7 +173,12 @@ function Invoke-Categoria {
         foreach ($a in (Get-ArquivosCandidatos -Raiz $p -Limite $limite -Filtro $Filtro -ChecarExtensao $ChecarExtensao)) { $arquivos.Add($a) }
     }
     $total = 0.0
-    foreach ($a in $arquivos) { $total += $a.Length }
+    $linhas = New-Object System.Collections.Generic.List[string]
+    foreach ($a in $arquivos) {
+        $total += $a.Length
+        $linhas.Add(('{0};"{1}";{2};{3}' -f $Nome, $a.FullName, [math]::Round($a.Length / 1KB, 1), $a.LastWriteTime.ToString('yyyy-MM-dd HH:mm')))
+    }
+    if ($linhas.Count -gt 0) { Add-Content -Path $ArquivoLista -Value $linhas -Encoding UTF8 }
 
     $apagados = 0; $liberado = 0.0; $falhas = 0
     if ($Executar) {
@@ -377,7 +385,8 @@ $inicio = New-Object System.Collections.Generic.List[object]
 Get-CimInstance Win32_StartupCommand -ErrorAction SilentlyContinue | ForEach-Object {
     $nomeItem = [string]$_.Name
     $arqItem = ''
-    if ($_.Command) { $arqItem = [IO.Path]::GetFileName(([string]$_.Command).Trim('"')) }
+    # So atalhos da pasta Inicializar (.lnk) sao procurados pelo nome do arquivo.
+    if ([string]$_.Command -match '([^\\/"]+\.lnk)"?$') { $arqItem = $Matches[1] }
     $off = $desativados.ContainsKey($nomeItem.ToLowerInvariant()) -or $desativados.ContainsKey(($nomeItem + '.lnk').ToLowerInvariant()) -or ($arqItem -and $desativados.ContainsKey($arqItem.ToLowerInvariant()))
     $inicio.Add([pscustomobject]@{
         Nome     = $nomeItem

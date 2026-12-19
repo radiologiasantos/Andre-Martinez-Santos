@@ -69,6 +69,7 @@ Sem administrador o script também roda, mas limpa só o usuário atual.
 A cada execução é criada a pasta `relatorios\<NOME-DO-PC>_<data-hora>` ao lado do script, com:
 
 - `log.txt`: tudo o que foi feito (ou seria feito, na simulação).
+- `arquivos-a-apagar.csv`: cada arquivo que seria apagado (ou foi), com tamanho e data. Confira antes de usar `-Executar`.
 - `resumo-limpeza.csv`: quanto cada categoria ocupa e quanto foi liberado.
 - `inicializacao.csv`: programas que abrem junto com o Windows. A coluna `Ativo` mostra se ainda estão ligados ou já foram desativados, e `Critico` marca os de imagem/laudo.
 - `programas-instalados.csv`: todos os programas, com tamanho e data de instalação, para avaliar o que não é mais usado. A coluna `Critico` marca os de imagem/laudo, que não devem ser removidos.
