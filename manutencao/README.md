@@ -6,11 +6,11 @@ Script em PowerShell que limpa arquivos temporários, caches e logs antigos dos 
 
 ## O que o script NUNCA faz
 
-- Não toca em pastas ou arquivos dos programas de imagem e laudo: **OnDemand3D, CBCTHub, Cfaz, iDoc / Studio 3, Radiomemory**, nem em pastas com "DICOM", "Laudo", "Exame", "Paciente", "Tomografia", "Panorâmica" no caminho.
+- Não toca em pastas ou arquivos dos programas de imagem e laudo: **OnDemand3D, CBCTHub, Cfaz, iDoc / Studio 3, Radiomemory, Medit, exocad/DentalCAD, Blue Sky Plan, 3Shape, Nexo rad** e licenças Sentinel/HASP, nem em pastas com "DICOM", "Laudo", "Exame", "Paciente", "Tomografia", "Panorâmica" no caminho.
 - Não apaga arquivos de imagem ou documento (`.dcm`, `.jpg`, `.png`, `.tif`, `.pdf`, `.docx`, `.xfm`, `.stl` …), mesmo que estejam numa pasta temporária.
 - Não apaga nada que tenha sido modificado nos últimos 3 dias.
 - Não segue atalhos de pasta (para não “escapar” para outras pastas).
-- Se algum programa de imagem/laudo estiver **aberto**, pula a limpeza das pastas temporárias.
+- Se algum programa de imagem/laudo estiver **aberto com janela**, pula a limpeza das pastas temporárias (componentes em segundo plano, como o OD3DIMS do OnDemand3D, não bloqueiam, porque as pastas deles já estão protegidas).
 - Não desinstala programas e não mexe na inicialização do Windows: isso só aparece nos relatórios, para você decidir.
 - Não esvazia a Lixeira, a menos que você peça (pode haver um exame apagado por engano lá).
 
@@ -25,7 +25,7 @@ Para proteger mais alguma pasta, acrescente o nome na lista `$PalavrasProtegidas
 | Downloads antigos do Windows Update | mais de 10 dias (já instalados) |
 | Logs antigos do Windows, despejos de memória (crash), relatórios de erro | mais de 30 dias |
 | Cache da Otimização de Entrega do Windows | mais de 3 dias |
-| Lixeira | só com `-EsvaziarLixeira` |
+| Lixeira | só com `-EsvaziarLixeira` (o tamanho mostrado é a soma real dos arquivos, de todos os usuários) |
 | Componentes antigos do Windows Update (DISM) | só com `-LimparComponentesWindows` |
 
 Arquivos em uso são ignorados e ficam para a próxima vez.
@@ -70,7 +70,7 @@ A cada execução é criada a pasta `relatorios\<NOME-DO-PC>_<data-hora>` ao lad
 
 - `log.txt`: tudo o que foi feito (ou seria feito, na simulação).
 - `resumo-limpeza.csv`: quanto cada categoria ocupa e quanto foi liberado.
-- `inicializacao.csv`: programas que abrem junto com o Windows (coluna `Critico` marca os de imagem/laudo).
+- `inicializacao.csv`: programas que abrem junto com o Windows. A coluna `Ativo` mostra se ainda estão ligados ou já foram desativados, e `Critico` marca os de imagem/laudo.
 - `programas-instalados.csv`: todos os programas, com tamanho e data de instalação, para avaliar o que não é mais usado. A coluna `Critico` marca os de imagem/laudo, que não devem ser removidos.
 - `resumo-pc.txt`: Windows, processador, memória, discos e há quantos dias o PC está ligado.
 

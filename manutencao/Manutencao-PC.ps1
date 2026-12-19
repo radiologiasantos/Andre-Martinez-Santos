@@ -66,7 +66,9 @@ $PalavrasProtegidas = @(
     'Studio ?3', 'iCef', 'CEFBOT', 'DICOM', 'Laudo', 'Exame', 'Paciente',
     'Tomogra', 'Panoram', 'Sirona', 'Sidexis', 'Planmeca', 'Romexis', 'Carestream',
     'Vatech', 'EzDent', 'Ez3D', 'Morita', 'i-Dixel', 'Kodak', 'Gendex', 'Xelis',
-    'NNT', 'NewTom', 'Orthanc', 'PACS'
+    'NNT', 'NewTom', 'Orthanc', 'PACS',
+    'Blue ?Sky', 'exocad', 'exoplan', 'DentalCAD', 'Medit', '3Shape', 'Nexo',
+    'Sentinel', 'HASP'
 )
 $ExtensoesProtegidas = @('.dcm', '.dicom', '.ima', '.xfm', '.stl', '.ply', '.obj', '.pdf', '.docx', '.doc', '.jpg', '.jpeg', '.png', '.tif', '.tiff', '.bmp')
 # As extensoes acima so sao protegidas FORA das pastas de cache de navegador
@@ -74,8 +76,10 @@ $ExtensoesProtegidas = @('.dcm', '.dicom', '.ima', '.xfm', '.stl', '.ply', '.obj
 
 $RegexProtegido = '(?i)(' + ($PalavrasProtegidas -join '|') + ')'
 
-# Processos de imagem/laudo: se algum estiver aberto, as limpezas de Temp sao puladas.
-$RegexProcessosCriticos = '(?i)(OnDemand|Cybermed|CBCTHub|Cfaz|iDoc|Radiomemory|Studio3|iCef|Sidexis|Romexis|EzDent|Ez3D|Xelis|NNT)'
+# Processos de imagem/laudo: se algum estiver aberto COM JANELA, as limpezas de Temp
+# sao puladas. Componentes em segundo plano (ex.: OD3DIMS) nao contam, porque as pastas
+# deles ja estao protegidas pela lista acima.
+$RegexProcessosCriticos = '(?i)(OnDemand|Cybermed|CBCTHub|Cfaz|iDoc|Radiomemory|Studio3|iCef|Sidexis|Romexis|EzDent|Ez3D|Xelis|NNT|Medit|exocad|DentalCAD|Blue ?Sky|3Shape|Nexo)'
 
 # ---------------------------------------------------------------------------
 # Preparacao: pasta de relatorios e log
@@ -223,7 +227,8 @@ if ($Disco) {
 
 # Programas criticos abertos?
 $Criticos = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-    $_.ProcessName -match $RegexProcessosCriticos -or ($_.Path -and $_.Path -match $RegexProcessosCriticos)
+    $_.MainWindowHandle -ne [IntPtr]::Zero -and
+    ($_.ProcessName -match $RegexProcessosCriticos -or ($_.Path -and $_.Path -match $RegexProcessosCriticos))
 })
 $PularTemp = $false
 if ($Criticos.Count -gt 0) {
@@ -305,7 +310,13 @@ try {
     $shell = New-Object -ComObject Shell.Application
     $lixeira = $shell.Namespace(10)
     $tamLixeira = 0.0; $qtdLixeira = 0
-    foreach ($item in @($lixeira.Items())) { $qtdLixeira++; try { $tamLixeira += [double]$item.Size } catch {} }
+    foreach ($item in @($lixeira.Items())) { $qtdLixeira++ }
+    # O tamanho que o Windows informa para pastas na Lixeira vem incompleto:
+    # soma os arquivos reais de $Recycle.Bin (todos os usuarios, se administrador).
+    Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction SilentlyContinue | ForEach-Object {
+        $rb = Join-Path ($_.DeviceID + '\') '$Recycle.Bin'
+        Get-ChildItem -LiteralPath $rb -Recurse -Force -File -ErrorAction SilentlyContinue | ForEach-Object { $tamLixeira += $_.Length }
+    }
     if ($Executar -and $EsvaziarLixeira) {
         Clear-RecycleBin -Force -ErrorAction SilentlyContinue
         Write-Log ("[Lixeira] esvaziada: {0} itens, {1}" -f $qtdLixeira, (Format-Tamanho $tamLixeira)) 'Green'
@@ -347,18 +358,38 @@ Write-Log ''
 Write-Log '--- Relatorios (nada e alterado) ---' 'White'
 
 # Programas de inicializacao
+# Itens desativados no Gerenciador de Tarefas ficam marcados em StartupApproved
+# (primeiro byte impar = desativado).
+$desativados = @{}
+foreach ($raizReg in @('HKCU:', 'HKLM:')) {
+    foreach ($sub in @('Run', 'Run32', 'StartupFolder')) {
+        $chave = "$raizReg\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\$sub"
+        $props = Get-ItemProperty -Path $chave -ErrorAction SilentlyContinue
+        if (-not $props) { continue }
+        foreach ($pr in $props.PSObject.Properties) {
+            if ($pr.Name -like 'PS*') { continue }
+            $v = $pr.Value
+            if ($v -is [byte[]] -and $v.Length -gt 0 -and ($v[0] % 2) -eq 1) { $desativados[$pr.Name.ToLowerInvariant()] = $true }
+        }
+    }
+}
 $inicio = New-Object System.Collections.Generic.List[object]
 Get-CimInstance Win32_StartupCommand -ErrorAction SilentlyContinue | ForEach-Object {
+    $nomeItem = [string]$_.Name
+    $arqItem = ''
+    if ($_.Command) { $arqItem = [IO.Path]::GetFileName(([string]$_.Command).Trim('"')) }
+    $off = $desativados.ContainsKey($nomeItem.ToLowerInvariant()) -or $desativados.ContainsKey(($nomeItem + '.lnk').ToLowerInvariant()) -or ($arqItem -and $desativados.ContainsKey($arqItem.ToLowerInvariant()))
     $inicio.Add([pscustomobject]@{
-        Nome     = $_.Name
+        Nome     = $nomeItem
+        Ativo    = -not $off
         Comando  = $_.Command
         Origem   = $_.Location
         Usuario  = $_.User
         Critico  = [bool](("{0} {1}" -f $_.Name, $_.Command) -match $RegexProtegido)
     })
 }
-$inicio | Sort-Object Critico, Nome | Export-Csv (Join-Path $PastaExec 'inicializacao.csv') -NoTypeInformation -Encoding UTF8 -Delimiter ';'
-Write-Log ("Inicializacao: {0} programas iniciam com o Windows ({1} ligados a imagem/laudo). Lista em inicializacao.csv" -f $inicio.Count, @($inicio | Where-Object Critico).Count)
+$inicio | Sort-Object @{Expression = 'Ativo'; Descending = $true }, Critico, Nome | Export-Csv (Join-Path $PastaExec 'inicializacao.csv') -NoTypeInformation -Encoding UTF8 -Delimiter ';'
+Write-Log ("Inicializacao: {0} itens, {1} ativos ({2} ligados a imagem/laudo). Lista em inicializacao.csv" -f $inicio.Count, @($inicio | Where-Object Ativo).Count, @($inicio | Where-Object Critico).Count)
 
 # Programas instalados (para avaliar o que e inutil; nada e desinstalado)
 $chaves = @(
